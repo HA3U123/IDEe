@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>micro:bit V2 Cloud IDE</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --accent: #2f81f7;
+    --success: #238636;
+    --danger: #da3633;
+    --warn: #d29922;
+    --code-bg: #010409;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+  }
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 8px 12px; display: flex; justify-content: space-between; align-items: center;
+  }
+  header h1 { font-size: 15px; font-weight: 600; color: #fff; }
+  .badge { font-size: 11px; background: #1f6feb33; color: #58a6ff; padding: 2px 6px; border-radius: 10px; border: 1px solid #1f6feb66; }
+  .tabs { display: flex; background: var(--panel); border-bottom: 1px solid var(--border); }
+  .tab {
+    flex: 1; text-align: center; padding: 9px 4px; font-size: 13px; font-weight: 500;
+    cursor: pointer; border-bottom: 2px solid transparent; color: #8b949e;
+  }
+  .tab.active { color: #fff; border-bottom-color: var(--accent); background: #1f242c; }
+  .view { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+  .view.active { display: flex; }
+
+  .quick-bar {
+    display: flex; overflow-x: auto; gap: 4px; padding: 6px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  .quick-bar button {
+    background: #21262d; color: #fff; border: 1px solid var(--border);
+    border-radius: 4px; padding: 5px 10px; font-family: monospace; font-size: 14px;
+    flex-shrink: 0; cursor: pointer;
+  }
+  .quick-bar button:active { background: var(--accent); }
+  #editor {
+    flex: 1; width: 100%; background: var(--code-bg); color: #e6edf3;
+    border: none; padding: 10px; font-family: Consolas, Monaco, monospace;
+    font-size: 13px; line-height: 1.45; resize: none; outline: none;
+    tab-size: 4; white-space: pre; overflow: auto;
+  }
+
+  .scroll-area { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .card h3 { font-size: 14px; color: #fff; margin-bottom: 2px; }
+  label { font-size: 12px; color: #8b949e; display: block; margin-bottom: 3px; }
+  select, input[type="text"], input[type="password"], input[type="number"] {
+    width: 100%; background: var(--bg); color: #fff; border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 10px; font-size: 13px; outline: none;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  .btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 6px;
+    padding: 10px 14px; font-size: 14px; font-weight: 600; cursor: pointer;
+    text-align: center; width: 100%;
+  }
+  .btn:active { opacity: 0.85; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-success { background: var(--success); }
+  .btn-secondary { background: #21262d; border: 1px solid var(--border); }
+  .btn-danger { background: var(--danger); }
+
+  .build-panel {
+    background: var(--panel); border-top: 1px solid var(--border);
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .status-box { font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .progress-wrap { width: 100%; height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; display: none; }
+  .progress-bar { height: 100%; width: 0%; background: var(--accent); transition: width 0.4s; }
+  #log-modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    z-index: 100; flex-direction: column; padding: 16px;
+  }
+  #log-content {
+    flex: 1; background: var(--code-bg); color: #ff7b72; font-family: monospace;
+    font-size: 11px; padding: 10px; border-radius: 6px; overflow: auto; white-space: pre-wrap;
+    border: 1px solid var(--border); margin: 10px 0;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>micro:bit V2 IDE</h1>
+  <span class="badge">HA3U123/IDEe</span>
+</header>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('code')">Код (C++)</div>
+  <div class="tab" onclick="switchTab('blocks')">Блоки / API</div>
+  <div class="tab" onclick="switchTab('setup')">Настройки</div>
+</div>
+
+<div id="view-code" class="view active">
+  <div class="quick-bar">
+    <button onclick="insertChar('{ }', 2)">{ }</button>
+    <button onclick="insertChar('( )', 2)">( )</button>
+    <button onclick="insertChar(';')">;</button>
+    <button onclick="insertChar('&quot;&quot;', 1)">"</button>
+    <button onclick="insertChar(' == ')">==</button>
+    <button onclick="insertChar(' != ')">!=</button>
+    <button onclick="insertChar(' && ')">&&</button>
+    <button onclick="insertChar(' || ')">||</button>
+    <button onclick="insertChar('->')">-></button>
+    <button onclick="insertChar('::')">::</button>
+    <button onclick="formatCode()" style="color:#58a6ff;">Формат</button>
+  </div>
+  <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+</div>
+
+<div id="view-blocks" class="view">
+  <div class="scroll-area">
+    <div class="card">
+      <h3>Конструктор команд C++</h3>
+      <div>
+        <label>Категория:</label>
+        <select id="cat-select" onchange="updateCmdList()"></select>
+      </div>
+      <div>
+        <label>Функция / Конструкция:</label>
+        <select id="cmd-select" onchange="renderParams()"></select>
+      </div>
+      <div id="params-container" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div style="background:var(--code-bg); padding:8px; border-radius:6px; border:1px solid var(--border);">
+        <label>Предпросмотр кода:</label>
+        <code id="code-preview" style="font-size:12px; color:#79c0ff; word-break:break-all;"></code>
+      </div>
+      <button class="btn" onclick="insertBuiltCode()">Вставить в позицию курсора</button>
+    </div>
+  </div>
+</div>
+
+<div id="view-setup" class="view">
+  <div class="scroll-area">
+    <div class="card">
+      <h3>Авторизация GitHub API</h3>
+      <div>
+        <label>Personal Access Token (права: repo, workflow):</label>
+        <input type="password" id="gh-token" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" oninput="saveSettings()">
+      </div>
+      <div style="font-size:11px; color:#8b949e;">
+        Токен и код автоматически сохраняются в памяти браузера (localStorage).
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Готовые шаблоны программ</h3>
+      <div>
+        <label>Выберите шаблон:</label>
+        <select id="tpl-select">
+          <option value="test">1. Тест OLED + SD-карты</option>
+          <option value="fm">2. Файловый менеджер 128x64</option>
+          <option value="logger">3. Автономный логгер датчиков + График</option>
+          <option value="game">4. Мини-игра «Уклонение от блоков»</option>
+        </select>
+      </div>
+      <button class="btn btn-secondary" onclick="loadTemplate()">Загрузить шаблон в редактор</button>
+    </div>
+  </div>
+</div>
+
+<div class="build-panel">
+  <div class="status-box">
+    <span id="status-text">Готов к сборке</span>
+    <span id="timer-text" style="font-family:monospace; color:#8b949e;"></span>
+  </div>
+  <div class="progress-wrap" id="progress-wrap">
+    <div class="progress-bar" id="progress-bar"></div>
+  </div>
+  <div style="display:flex; gap:8px;">
+    <button class="btn btn-success" id="build-btn" onclick="startBuild()">Собрать и скачать HEX</button>
+    <button class="btn btn-danger" id="log-btn" style="display:none; width:auto;" onclick="openLogs()">Лог ошибки</button>
+  </div>
+  <a id="fallback-link" href="#" target="_blank" style="display:none; font-size:11px; color:#58a6ff; text-align:center;">Открыть запуск на GitHub ↗</a>
+</div>
+
+<div id="log-modal">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <h3 style="color:#fff; font-size:15px;">Лог сборки GitHub Actions</h3>
+    <button class="btn btn-secondary" style="width:auto; padding:5px 12px;" onclick="document.getElementById('log-modal').style.display='none'">Закрыть</button>
+  </div>
+  <div id="log-content">Загрузка логов...</div>
+</div>
+
+<script>
+const OWNER = 'HA3U123';
+const REPO = 'IDEe';
+const FILE_PATH = 'source/main.cpp';
+
+const TEMPLATES = {
+  test: `#include "MicroBit.h"
+#include "oled.h"
+#include "sdcard.h"
+
+MicroBit uBit;
+OLED128x64 oled(uBit.i2c);
+
+int main() {
+    uBit.init();
+    oled.init();
+    oled.clear();
+    oled.print(0, 0, "OLED OK!");
+    oled.show();
+
+    if (sdcard::init(uBit.io.P15, uBit.io.P14, uBit.io.P13, uBit.io.P16)) {
+        int freeKB = sdcard::freeSpaceKB();
+        oled.print(0, 12, "SD OK! Free KB:");
+        oled.print(0, 22, freeKB);
+        sdcard::writeLine("boot.log", "micro:bit V2 started!");
+    } else {
+        oled.print(0, 12, "SD INIT ERROR!");
+    }
+    oled.show();
+
+    while (1) {
+        uBit.sleep(1000);
+    }
+}`,
+  fm: `#include "MicroBit.h"
+#include "oled.h"
+#include "sdcard.h"
+
+MicroBit uBit;
+OLED128x64 oled(uBit.i2c);
+
+int main() {
+    uBit.init();
+    oled.init();
+    sdcard::init(uBit.io.P15, uBit.io.P14, uBit.io.P13, uBit.io.P16);
+
+    ManagedString rawList = sdcard::listDir("/");
+    ManagedString files[20];
+    int count = 0;
+    ManagedString cur = "";
+
+    for (int i = 0; i < rawList.length(); i++) {
+        char c = rawList.charAt(i);
+        if (c == '\n' || c == ',') {
+            if (cur.length() > 0 && count < 20) {
+                files[count++] = cur;
+                cur = "";
+            }
+        } else if (c != '\r') {
+            cur = cur + ManagedString(c);
+        }
+    }
+    if (cur.length() > 0 && count < 20) files[count++] = cur;
+
+    int sel = 0;
+    while (1) {
+        oled.clear();
+        oled.print(0, 0, "=== SD FILES ===");
+        if (count == 0) {
+            oled.print(0, 20, "No files found");
+        } else {
+            for (int i = 0; i < 5 && (sel + i) < count; i++) {
+                int idx = sel + i;
+                ManagedString prefix = (i == 0) ? "> " : "  ";
+                oled.print(0, 12 + i * 10, prefix + files[idx]);
+            }
+        }
+        oled.show();
+
+        if (uBit.buttonAB.isPressed() && count > 0) {
+            oled.clear();
+            oled.print(0, 0, files[sel]);
+            oled.print(0, 12, sdcard::readLine(files[sel], 0));
+            oled.print(0, 22, sdcard::readLine(files[sel], 1));
+            oled.show();
+            uBit.sleep(2500);
+        } else if (uBit.buttonA.isPressed() && count > 0) {
+            sel = (sel - 1 + count) % count;
+            uBit.sleep(200);
+        } else if (uBit.buttonB.isPressed() && count > 0) {
+            sel = (sel + 1) % count;
+            uBit.sleep(200);
+        }
+        uBit.sleep(50);
+    }
+}`,
+  logger: `#include "MicroBit.h"
+#include "oled.h"
+#include "sdcard.h"
+
+MicroBit uBit;
+OLED128x64 oled(uBit.i2c);
+
+int main() {
+    uBit.init();
+    oled.init();
+    sdcard::init(uBit.io.P15, uBit.io.P14, uBit.io.P13, uBit.io.P16);
+    sdcard::writeLine("sensors.csv", "Temp,Light,Sound");
+
+    int graph[64] = {0};
+    int ptr = 0;
+
+    while (1) {
+        int temp = uBit.thermometer.getTemperature();
+        int light = uBit.display.readLightLevel();
+        int sound = uBit.audio.levelSPL->getValue();
+
+        sdcard::writeCSV("sensors.csv", ManagedString(temp), ManagedString(light), ManagedString(sound));
+
+        graph[ptr] = temp;
+        ptr = (ptr + 1) % 64;
+
+        oled.clear();
+        oled.print(0, 0, "T:"); oled.print(14, 0, temp);
+        oled.print(42, 0, "L:"); oled.print(56, 0, light);
+        oled.print(88, 0, "S:"); oled.print(102, 0, sound);
+        oled.line(0, 10, 127, 10, 1);
+
+        for (int i = 0; i < 63; i++) {
+            int idx1 = (ptr + i) % 64;
+            int idx2 = (ptr + i + 1) % 64;
+            int y1 = 62 - (graph[idx1] % 45);
+            int y2 = 62 - (graph[idx2] % 45);
+            oled.line(i * 2, y1, (i + 1) * 2, y2, 1);
+        }
+        oled.show();
+        uBit.sleep(500);
+    }
+}`,
+  game: `#include "MicroBit.h"
+#include "oled.h"
+#include "sdcard.h"
+
+MicroBit uBit;
+OLED128x64 oled(uBit.i2c);
+
+int main() {
+    uBit.init();
+    oled.init();
+    sdcard::init(uBit.io.P15, uBit.io.P14, uBit.io.P13, uBit.io.P16);
+
+    int highScore = atoi(sdcard::readAll("score.txt").toCharArray());
+    int px = 58, bx = uBit.random(112), by = 0, score = 0;
+
+    while (1) {
+        if (uBit.buttonA.isPressed() && px > 2) px -= 4;
+        if (uBit.buttonB.isPressed() && px < 110) px += 4;
+
+        by += 3 + (score / 10);
+        if (by > 64) {
+            by = 0;
+            bx = uBit.random(112);
+            score++;
+        }
+
+        if (by + 8 >= 56 && bx + 12 >= px && bx <= px + 16) {
+            if (score > highScore) {
+                highScore = score;
+                sdcard::overwrite("score.txt", ManagedString(highScore));
+            }
+            oled.clear();
+            oled.print(30, 18, "GAME OVER!");
+            oled.print(25, 32, "Score:"); oled.print(70, 32, score);
+            oled.print(25, 44, "Best:"); oled.print(70, 44, highScore);
+            oled.show();
+            uBit.sleep(3000);
+            score = 0; by = 0; px = 58;
+        }
+
+        oled.clear();
+        oled.print(0, 0, "S:"); oled.print(15, 0, score);
+        oled.print(70, 0, "HI:"); oled.print(92, 0, highScore);
+        oled.rect(bx, by, 12, 8, 1);
+        oled.rect(px, 56, 16, 6, 1);
+        oled.show();
+        uBit.sleep(30);
+    }
+}`
+};
+
+const COMMANDS = {
+  "OLED 128x64": [
+    { name: "oled.init() — Инициализация", params: [], build: () => `oled.init();` },
+    { name: "oled.clear() — Очистить буфер", params: [], build: () => `oled.clear();` },
+    { name: "oled.show() — Вывести на экран", params: [], build: () => `oled.show();` },
+    { name: "oled.print() — Вывод текста", params: [{id:"x",l:"X",v:"0"},{id:"y",l:"Y",v:"0"},{id:"t",l:"Текст",v:"Hello"}], build: p => `oled.print(${p.x}, ${p.y}, "${p.t}");` },
+    { name: "oled.print() — Вывод числа/переменной", params: [{id:"x",l:"X",v:"0"},{id:"y",l:"Y",v:"12"},{id:"v",l:"Переменная",v:"val"}], build: p => `oled.print(${p.x}, ${p.y}, ${p.v});` },
+    { name: "oled.pixel() — Точка", params: [{id:"x",l:"X",v:"64"},{id:"y",l:"Y",v:"32"},{id:"c",l:"Цвет (1/0)",v:"1"}], build: p => `oled.pixel(${p.x}, ${p.y}, ${p.c});` },
+    { name: "oled.line() — Линия", params: [{id:"x0",l:"X0",v:"0"},{id:"y0",l:"Y0",v:"0"},{id:"x1",l:"X1",v:"127"},{id:"y1",l:"Y1",v:"63"},{id:"c",l:"Цвет",v:"1"}], build: p => `oled.line(${p.x0}, ${p.y0}, ${p.x1}, ${p.y1}, ${p.c});` },
+    { name: "oled.rect() — Прямоугольник", params: [{id:"x",l:"X",v:"10"},{id:"y",l:"Y",v:"10"},{id:"w",l:"Ширина",v:"40"},{id:"h",l:"Высота",v:"20"},{id:"c",l:"Цвет",v:"1"}], build: p => `oled.rect(${p.x}, ${p.y}, ${p.w}, ${p.h}, ${p.c});` },
+    { name: "Очистка области (прямоугольник 0)", params: [{id:"x",l:"X",v:"0"},{id:"y",l:"Y",v:"0"},{id:"w",l:"Ширина",v:"128"},{id:"h",l:"Высота",v:"16"}], build: p => `for(int dy=0;dy<${p.h};dy++) oled.line(${p.x}, ${p.y}+dy, ${p.x}+${p.w}-1, ${p.y}+dy, 0);` },
+    { name: "Прогресс-бар (0..100%)", params: [{id:"x",l:"X",v:"10"},{id:"y",l:"Y",v:"25"},{id:"w",l:"Ширина",v:"108"},{id:"h",l:"Высота",v:"10"},{id:"pct",l:"Процент (0-100)",v:"50"}], build: p => `oled.rect(${p.x}, ${p.y}, ${p.w}, ${p.h}, 1);\nfor(int i=2;i<${p.h}-2;i++) oled.line(${p.x}+2, ${p.y}+i, ${p.x}+2+((${p.w}-4)*(${p.pct}))/100, ${p.y}+i, 1);` }
+  ],
+  "SD-карта (sdcard::)": [
+    { name: "init(mosi, miso, sclk, cs)", params: [{id:"mo",l:"MOSI",v:"P15"},{id:"mi",l:"MISO",v:"P14"},{id:"sc",l:"SCLK",v:"P13"},{id:"cs",l:"CS",v:"P16"}], build: p => `sdcard::init(uBit.io.${p.mo}, uBit.io.${p.mi}, uBit.io.${p.sc}, uBit.io.${p.cs});` },
+    { name: "unmount() — Размонтировать", params: [], build: () => `sdcard::unmount();` },
+    { name: "freeSpaceKB() — Свободное место (КБ)", params: [{id:"v",l:"Переменная int",v:"freeKB"}], build: p => `int ${p.v} = sdcard::freeSpaceKB();` },
+    { name: "writeLine(file, text) — Дописать строку", params: [{id:"f",l:"Файл",v:"log.txt"},{id:"t",l:"Текст",v:"Data line"}], build: p => `sdcard::writeLine("${p.f}", "${p.t}");` },
+    { name: "overwrite(file, text) — Перезаписать файл", params: [{id:"f",l:"Файл",v:"data.txt"},{id:"t",l:"Текст",v:"New content"}], build: p => `sdcard::overwrite("${p.f}", "${p.t}");` },
+    { name: "writeCSV(file, c1, c2, c3) — Запись CSV", params: [{id:"f",l:"Файл",v:"data.csv"},{id:"c1",l:"Кол 1",v:"ManagedString(t)"},{id:"c2",l:"Кол 2",v:"ManagedString(l)"},{id:"c3",l:"Кол 3",v:"ManagedString(s)"}], build: p => `sdcard::writeCSV("${p.f}", ${p.c1}, ${p.c2}, ${p.c3});` },
+    { name: "readAll(file) — Прочитать весь файл", params: [{id:"v",l:"Переменная",v:"content"},{id:"f",l:"Файл",v:"data.txt"}], build: p => `ManagedString ${p.v} = sdcard::readAll("${p.f}");` },
+    { name: "readLine(file, idx) — Прочитать строку №", params: [{id:"v",l:"Переменная",v:"line"},{id:"f",l:"Файл",v:"data.txt"},{id:"i",l:"Индекс",v:"0"}], build: p => `ManagedString ${p.v} = sdcard::readLine("${p.f}", ${p.i});` },
+    { name: "readBytes(file, off, len) — Чтение байт", params: [{id:"v",l:"Переменная",v:"bytes"},{id:"f",l:"Файл",v:"data.bin"},{id:"o",l:"Смещение",v:"0"},{id:"l",l:"Длина",v:"16"}], build: p => `ManagedString ${p.v} = sdcard::readBytes("${p.f}", ${p.o}, ${p.l});` },
+    { name: "countLines(file) — Кол-во строк", params: [{id:"v",l:"Переменная int",v:"lines"},{id:"f",l:"Файл",v:"data.txt"}], build: p => `int ${p.v} = sdcard::countLines("${p.f}");` },
+    { name: "fileSize(file) — Размер файла (байт)", params: [{id:"v",l:"Переменная int",v:"sz"},{id:"f",l:"Файл",v:"data.txt"}], build: p => `int ${p.v} = sdcard::fileSize("${p.f}");` },
+    { name: "exists(file) — Проверка существования", params: [{id:"f",l:"Файл",v:"data.txt"}], build: p => `if (sdcard::exists("${p.f}")) {\n    \n}` },
+    { name: "remove(file) — Удалить файл", params: [{id:"f",l:"Файл",v:"old.txt"}], build: p => `sdcard::remove("${p.f}");` },
+    { name: "rename(old, new) — Переименовать", params: [{id:"o",l:"Старое имя",v:"a.txt"},{id:"n",l:"Новое имя",v:"b.txt"}], build: p => `sdcard::rename("${p.o}", "${p.n}");` },
+    { name: "mkdir(dir) — Создать папку", params: [{id:"d",l:"Папка",v:"/logs"}], build: p => `sdcard::mkdir("${p.d}");` },
+    { name: "listDir(dir) — Список файлов в папке", params: [{id:"v",l:"Переменная",v:"list"},{id:"d",l:"Папка",v:"/"}], build: p => `ManagedString ${p.v} = sdcard::listDir("${p.d}");` },
+    { name: "readRawSector(sec) — Чтение RAW-сектора", params: [{id:"v",l:"Переменная",v:"secData"},{id:"s",l:"Номер сектора",v:"0"}], build: p => `ManagedString ${p.v} = sdcard::readRawSector(${p.s});` }
+  ],
+  "Матрица 5x5 и Звук (V2)": [
+    { name: "display.scroll() — Бегущая строка", params: [{id:"t",l:"Текст",v:"Hi!"}], build: p => `uBit.display.scroll("${p.t}");` },
+    { name: "display.print() — Вывод символа/числа", params: [{id:"t",l:"Символ",v:"A"}], build: p => `uBit.display.print("${p.t}");` },
+    { name: "display.clear() — Очистить матрицу", params: [], build: () => `uBit.display.clear();` },
+    { name: "display.setBrightness() — Яркость (0-255)", params: [{id:"b",l:"Яркость",v:"128"}], build: p => `uBit.display.setBrightness(${p.b});` },
+    { name: "image.setPixelValue() — Пиксель 5x5", params: [{id:"x",l:"X (0-4)",v:"2"},{id:"y",l:"Y (0-4)",v:"2"},{id:"v",l:"Яркость (0-255)",v:"255"}], build: p => `uBit.display.image.setPixelValue(${p.x}, ${p.y}, ${p.v});` },
+    { name: "Звук: Играть частоту (Гц) на динамике V2", params: [{id:"f",l:"Частота (Гц)",v:"440"},{id:"ms",l:"Длительность (мс)",v:"300"}], build: p => `uBit.io.speaker.setAnalogValue(512);\nuBit.io.speaker.setAnalogPeriodUs(1000000 / ${p.f});\nuBit.sleep(${p.ms});\nuBit.io.speaker.setAnalogValue(0);` },
+    { name: "Звук: Выключить динамик", params: [], build: () => `uBit.io.speaker.setAnalogValue(0);` }
+  ],
+  "Кнопки и Датчики V2": [
+    { name: "Кнопка A нажата (if)", params: [], build: () => `if (uBit.buttonA.isPressed()) {\n    \n}` },
+    { name: "Кнопка B нажата (if)", params: [], build: () => `if (uBit.buttonB.isPressed()) {\n    \n}` },
+    { name: "Кнопки A+B нажаты (if)", params: [], build: () => `if (uBit.buttonAB.isPressed()) {\n    \n}` },
+    { name: "Сенсорный логотип V2 нажат (if)", params: [], build: () => `if (uBit.logo.isPressed()) {\n    \n}` },
+    { name: "Температура (°C)", params: [{id:"v",l:"Переменная",v:"temp"}], build: p => `int ${p.v} = uBit.thermometer.getTemperature();` },
+    { name: "Освещенность (0-255)", params: [{id:"v",l:"Переменная",v:"light"}], build: p => `int ${p.v} = uBit.display.readLightLevel();` },
+    { name: "Акселерометр (X / Y / Z)", params: [{id:"v",l:"Переменная",v:"ax"},{id:"axis",l:"Ось (X, Y, Z)",v:"X"}], build: p => `int ${p.v} = uBit.accelerometer.get${p.axis}();` },
+    { name: "Компас (азимут 0-359°)", params: [{id:"v",l:"Переменная",v:"deg"}], build: p => `int ${p.v} = uBit.compass.heading();` },
+    { name: "Микрофон V2 (уровень звука)", params: [{id:"v",l:"Переменная",v:"sound"}], build: p => `int ${p.v} = uBit.audio.levelSPL->getValue();` }
+  ],
+  "Пины (GPIO)": [
+    { name: "setDigitalValue() — Цифровой выход", params: [{id:"p",l:"Пин (P0..P20)",v:"P0"},{id:"v",l:"Значение (0/1)",v:"1"}], build: p => `uBit.io.${p.p}.setDigitalValue(${p.v});` },
+    { name: "getDigitalValue() — Цифровой вход", params: [{id:"v",l:"Переменная",v:"state"},{id:"p",l:"Пин",v:"P0"}], build: p => `int ${p.v} = uBit.io.${p.p}.getDigitalValue();` },
+    { name: "setAnalogValue() — ШИМ выход (0-1023)", params: [{id:"p",l:"Пин",v:"P0"},{id:"v",l:"Значение",v:"512"}], build: p => `uBit.io.${p.p}.setAnalogValue(${p.v});` },
+    { name: "getAnalogValue() — АЦП вход (0-1023)", params: [{id:"v",l:"Переменная",v:"adc"},{id:"p",l:"Пин",v:"P0"}], build: p => `int ${p.v} = uBit.io.${p.p}.getAnalogValue();` },
+    { name: "setServoValue() — Сервопривод (0-180°)", params: [{id:"p",l:"Пин",v:"P0"},{id:"a",l:"Угол",v:"90"}], build: p => `uBit.io.${p.p}.setServoValue(${p.a});` }
+  ],
+  "C++ и MakeCode функции": [
+    { name: "int — Целое число", params: [{id:"n",l:"Имя",v:"x"},{id:"v",l:"Значение",v:"0"}], build: p => `int ${p.n} = ${p.v};` },
+    { name: "float — Дробное число", params: [{id:"n",l:"Имя",v:"val"},{id:"v",l:"Значение",v:"0.0f"}], build: p => `float ${p.n} = ${p.v};` },
+    { name: "bool — Логическая переменная", params: [{id:"n",l:"Имя",v:"flag"},{id:"v",l:"true / false",v:"true"}], build: p => `bool ${p.n} = ${p.v};` },
+    { name: "ManagedString — Строка", params: [{id:"n",l:"Имя",v:"str"},{id:"v",l:"Текст",v:"text"}], build: p => `ManagedString ${p.n} = "${p.v}";` },
+    { name: "Массив int arr[N]", params: [{id:"n",l:"Имя",v:"arr"},{id:"s",l:"Размер",v:"10"}], build: p => `int ${p.n}[${p.s}] = {0};` },
+    { name: "if (...) { }", params: [{id:"c",l:"Условие",v:"x > 10"}], build: p => `if (${p.c}) {\n    \n}` },
+    { name: "if (...) { } else { }", params: [{id:"c",l:"Условие",v:"x > 10"}], build: p => `if (${p.c}) {\n    \n} else {\n    \n}` },
+    { name: "while (1) { } — Бесконечный цикл", params: [], build: () => `while (1) {\n    \n    uBit.sleep(20);\n}` },
+    { name: "for (int i = 0; i < N; i++)", params: [{id:"n",l:"До N",v:"10"}], build: p => `for (int i = 0; i < ${p.n}; i++) {\n    \n}` },
+    { name: "uBit.sleep(ms) — Пауза", params: [{id:"ms",l:"Миллисекунды",v:"500"}], build: p => `uBit.sleep(${p.ms});` },
+    { name: "uBit.systemTime() — Время со старта (мс)", params: [{id:"v",l:"Переменная",v:"now"}], build: p => `uint64_t ${p.v} = uBit.systemTime();` },
+    { name: "uBit.random(max) — Случайное число", params: [{id:"v",l:"Переменная",v:"rnd"},{id:"m",l:"Максимум (не вкл.)",v:"100"}], build: p => `int ${p.v} = uBit.random(${p.m});` },
+    { name: "MakeCode: map() — Масштабирование диапазона", params: [{id:"v",l:"Переменная",v:"mapped"},{id:"x",l:"Значение",v:"adc"},{id:"il",l:"От min",v:"0"},{id:"ih",l:"От max",v:"1023"},{id:"ol",l:"В min",v:"0"},{id:"oh",l:"В max",v:"100"}], build: p => `int ${p.v} = ((${p.x} - ${p.il}) * (${p.oh} - ${p.ol})) / (${p.ih} - ${p.il}) + ${p.ol};` },
+    { name: "MakeCode: constrain() — Ограничение числа", params: [{id:"v",l:"Переменная",v:"clamped"},{id:"x",l:"Значение",v:"val"},{id:"lo",l:"Мин",v:"0"},{id:"hi",l:"Макс",v:"127"}], build: p => `int ${p.v} = (${p.x} < ${p.lo}) ? ${p.lo} : ((${p.x} > ${p.hi}) ? ${p.hi} : ${p.x});` },
+    { name: "MakeCode: parseInt() — Строка в число", params: [{id:"v",l:"Переменная",v:"num"},{id:"s",l:"ManagedString",v:"str"}], build: p => `int ${p.v} = atoi(${p.s}.toCharArray());` }
+  ]
+};
+
+const editor = document.getElementById('editor');
+const tokenInput = document.getElementById('gh-token');
+
+window.onload = () => {
+  tokenInput.value = localStorage.getItem('mb_gh_token') || '';
+  editor.value = localStorage.getItem('mb_cpp_code') || TEMPLATES.test;
+  editor.addEventListener('input', () => localStorage.setItem('mb_cpp_code', editor.value));
+
+  const catSelect = document.getElementById('cat-select');
+  Object.keys(COMMANDS).forEach(cat => {
+    const opt = document.createElement('option');
+    opt.value = cat; opt.textContent = cat;
+    catSelect.appendChild(opt);
+  });
+  updateCmdList();
+};
+
+function saveSettings() {
+  localStorage.setItem('mb_gh_token', tokenInput.value.trim());
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', ['code','blocks','setup'][i] === tab);
+  });
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.getElementById('view-' + tab).classList.add('active');
+}
+
+function loadTemplate() {
+  const key = document.getElementById('tpl-select').value;
+  if (confirm('Заменить текущий код в редакторе на выбранный шаблон?')) {
+    editor.value = TEMPLATES[key];
+    localStorage.setItem('mb_cpp_code', editor.value);
+    switchTab('code');
+  }
+}
+
+function insertChar(str, cursorBack = 0) {
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  const val = editor.value;
+  editor.value = val.substring(0, start) + str + val.substring(end);
+  const pos = start + str.length - cursorBack;
+  editor.focus();
+  editor.setSelectionRange(pos, pos);
+  localStorage.setItem('mb_cpp_code', editor.value);
+}
+
+function formatCode() {
+  const lines = editor.value.split('\n');
+  let indent = 0;
+  const formatted = lines.map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return '';
+    if (trimmed.startsWith('}')) indent = Math.max(0, indent - 1);
+    const res = '    '.repeat(indent) + trimmed;
+    if (trimmed.endsWith('{')) indent++;
+    return res;
+  });
+  editor.value = formatted.join('\n');
+  localStorage.setItem('mb_cpp_code', editor.value);
+}
+
+function updateCmdList() {
+  const cat = document.getElementById('cat-select').value;
+  const cmdSelect = document.getElementById('cmd-select');
+  cmdSelect.innerHTML = '';
+  COMMANDS[cat].forEach((cmd, idx) => {
+    const opt = document.createElement('option');
+    opt.value = idx; opt.textContent = cmd.name;
+    cmdSelect.appendChild(opt);
+  });
+  renderParams();
+}
+
+function renderParams() {
+  const cat = document.getElementById('cat-select').value;
+  const idx = document.getElementById('cmd-select').value;
+  const cmd = COMMANDS[cat][idx];
+  const container = document.getElementById('params-container');
+  container.innerHTML = '';
+
+  cmd.params.forEach(p => {
+    const div = document.createElement('div');
+    div.innerHTML = `<label>${p.l}:</label><input type="text" id="param_${p.id}" value="${p.v}" oninput="updatePreview()">`;
+    container.appendChild(div);
+  });
+  updatePreview();
+}
+
+function getBuiltSnippet() {
+  const cat = document.getElementById('cat-select').value;
+  const idx = document.getElementById('cmd-select').value;
+  const cmd = COMMANDS[cat][idx];
+  const vals = {};
+  cmd.params.forEach(p => {
+    vals[p.id] = document.getElementById('param_' + p.id).value;
+  });
+  return cmd.build(vals);
+}
+
+function updatePreview() {
+  document.getElementById('code-preview').textContent = getBuiltSnippet();
+}
+
+function insertBuiltCode() {
+  const code = getBuiltSnippet() + '\n';
+  switchTab('code');
+  insertChar(code, 0);
+}
+
+let pollTimer = null;
+let secCounter = 0;
+let lastRunId = null;
+
+function utf8ToBase64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let binString = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binString += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binString);
+}
+
+async function ghFetch(url, options = {}) {
+  const token = tokenInput.value.trim();
+  const headers = {
+    'Authorization': `Bearer ${token}`,
+    'Accept': 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    ...(options.headers || {})
+  };
+  return fetch(url, { ...options, headers });
+}
+
+function setStatus(text, pct = null) {
+  document.getElementById('status-text').textContent = text;
+  const wrap = document.getElementById('progress-wrap');
+  const bar = document.getElementById('progress-bar');
+  if (pct !== null) {
+    wrap.style.display = 'block';
+    bar.style.width = pct + '%';
+  } else {
+    wrap.style.display = 'none';
+  }
+}
+
+async function startBuild() {
+  const token = tokenInput.value.trim();
+  if (!token) {
+    alert('Введите GitHub Personal Access Token во вкладке «Настройки»!');
+    switchTab('setup');
+    return;
+  }
+
+  const btn = document.getElementById('build-btn');
+  const logBtn = document.getElementById('log-btn');
+  const fbLink = document.getElementById('fallback-link');
+  btn.disabled = true;
+  logBtn.style.display = 'none';
+  fbLink.style.display = 'none';
+  document.getElementById('progress-bar').style.background = 'var(--accent)';
+  if (pollTimer) clearInterval(pollTimer);
+
+  try {
+    setStatus('1/4 Получение SHA файла...', 15);
+    const apiUrl = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE_PATH}`;
+    let sha = null;
+    const getRes = await ghFetch(apiUrl);
+    if (getRes.ok) {
+      const fileData = await getRes.json();
+      sha = fileData.sha;
+    } else if (getRes.status !== 404) {
+      throw new Error(`Ошибка доступа к репозиторию (${getRes.status})`);
+    }
+
+    setStatus('2/4 Отправка кода в GitHub...', 35);
+    const body = {
+      message: 'Update main.cpp via Mobile Web IDE',
+      content: utf8ToBase64(editor.value),
+      branch: 'main'
+    };
+    if (sha) body.sha = sha;
+
+    const putRes = await ghFetch(apiUrl, {
+      method: 'PUT',
+      body: JSON.stringify(body)
+    });
+    if (!putRes.ok) {
+      const err = await putRes.json();
+      throw new Error(err.message || 'Ошибка коммита');
+    }
+    const putData = await putRes.json();
+    const commitSha = putData.commit.sha;
+
+    setStatus('3/4 Ожидание запуска компилятора...', 50);
+    secCounter = 0;
+    document.getElementById('timer-text').textContent = '0s';
+
+    pollTimer = setInterval(async () => {
+      secCounter += 4;
+      document.getElementById('timer-text').textContent = secCounter + 's';
+
+      const runsRes = await ghFetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/runs?per_page=3`);
+      if (!runsRes.ok) return;
+      const runsData = await runsRes.json();
+      const run = runsData.workflow_runs.find(r => r.head_sha === commitSha);
+
+      if (!run) return;
+      lastRunId = run.id;
+      fbLink.href = run.html_url;
+      fbLink.style.display = 'block';
+
+      if (run.status !== 'completed') {
+        const fakePct = Math.min(85, 50 + Math.floor(secCounter / 2));
+        setStatus(`3/4 Компиляция HEX (${run.status})...`, fakePct);
+      } else {
+        clearInterval(pollTimer);
+        btn.disabled = false;
+        if (run.conclusion === 'success') {
+          setStatus('4/4 Сборка успешна! Скачивание ZIP...', 100);
+          await downloadArtifact(run.artifacts_url);
+        } else {
+          setStatus(`Ошибка сборки (${run.conclusion})`, 100);
+          document.getElementById('progress-bar').style.background = 'var(--danger)';
+          logBtn.style.display = 'block';
+        }
+      }
+    }, 4000);
+
+  } catch (e) {
+    setStatus('Ошибка: ' + e.message, null);
+    btn.disabled = false;
+  }
+}
+
+async function downloadArtifact(artifactsUrl) {
+  try {
+    const res = await ghFetch(artifactsUrl);
+    const data = await res.json();
+    if (!data.artifacts || data.artifacts.length === 0) {
+      setStatus('Сборка готова, но артефакт не найден. См. ссылку ниже.');
+      return;
+    }
+    const artifact = data.artifacts[0];
+    const zipRes = await ghFetch(artifact.archive_download_url);
+    if (!zipRes.ok) throw new Error('Не удалось скачать архив');
+
+    const blob = await zipRes.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${artifact.name || 'MICROBIT'}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setStatus('Готово! Архив с HEX скачан.', 100);
+    document.getElementById('progress-bar').style.background = 'var(--success)';
+  } catch (e) {
+    setStatus('Ошибка скачивания: ' + e.message + ' (используйте ссылку ниже)');
+  }
+}
+
+async function openLogs() {
+  const modal = document.getElementById('log-modal');
+  const content = document.getElementById('log-content');
+  modal.style.display = 'flex';
+  content.textContent = 'Загрузка списка задач...';
+
+  try {
+    const jobsRes = await ghFetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/runs/${lastRunId}/jobs`);
+    const jobsData = await jobsRes.json();
+    const failedJob = jobsData.jobs.find(j => j.conclusion === 'failure') || jobsData.jobs[0];
+    if (!failedJob) {
+      content.textContent = 'Задачи не найдены.';
+      return;
+    }
+    const logRes = await ghFetch(`https://api.github.com/repos/${OWNER}/${REPO}/actions/jobs/${failedJob.id}/logs`);
+    const logText = await logRes.text();
+    content.textContent = logText.slice(-6000);
+    content.scrollTop = content.scrollHeight;
+  } catch (e) {
+    content.textContent = 'Не удалось загрузить лог: ' + e.message;
+  }
+}
+</script>
+</body>
+</html>
