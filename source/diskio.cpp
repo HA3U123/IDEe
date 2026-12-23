@@ -144,7 +144,7 @@ DSTATUS disk_initialize(BYTE pdrv) {
     if (pdrv != 0 || !sd_spi || !sd_cs) return STA_NOINIT;
 
     LastInitError = 0;
-    sd_spi->frequency(250000);
+    sd_spi->setFrequency(250000);
 
     cs_high();
     for (n = 0; n < 10; n++) spi_xfer(0xFF);
@@ -181,7 +181,7 @@ DSTATUS disk_initialize(BYTE pdrv) {
     if (ty) {
         Stat &= ~STA_NOINIT;
         LastInitError = 0;
-        sd_spi->frequency(4000000);
+        sd_spi->setFrequency(4000000);
     } else {
         Stat = STA_NOINIT;
     }
