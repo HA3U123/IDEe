@@ -1,0 +1,36 @@
+name: Build micro:bit V2 HEX
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Скачать код проекта
+        uses: actions/checkout@v4
+
+      - name: Установить компилятор ARM GCC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi cmake ninja-build python3 git
+
+      - name: Скачать ядро micro:bit V2 (CODAL)
+        run: |
+          git clone https://github.com/lancaster-university/microbit-v2-samples.git sdk
+          rm -rf sdk/source/*
+          cp -r source/* sdk/source/
+
+      - name: Скомпилировать прошивку (.hex)
+        working-directory: ./sdk
+        run: |
+          python3 build.py
+
+      - name: Сохранить MICROBIT.hex
+        uses: actions/upload-artifact@v4
+        with:
+          name: MICROBIT-firmware
+          path: sdk/MICROBIT.hex
