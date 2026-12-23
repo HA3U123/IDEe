@@ -26,7 +26,7 @@ extern "C" {
 #define CT_SDC      (CT_SD1 | CT_SD2)
 #define CT_BLOCK    0x08
 
-static MicroBitSPI* sd_spi = nullptr;
+static NRF52SPI* sd_spi = nullptr;
 static MicroBitPin* sd_cs = nullptr;
 static volatile DSTATUS Stat = STA_NOINIT;
 static uint8_t CardType = 0;
@@ -41,9 +41,9 @@ void sd_set_pins(MicroBitPin& mosi, MicroBitPin& miso, MicroBitPin& sclk, MicroB
         sd_spi = nullptr;
     }
 
-    sd_spi = new MicroBitSPI(mosi, miso, sclk);
-    sd_spi->frequency(250000);
-    sd_spi->format(8, 0);
+    sd_spi = new NRF52SPI(mosi, miso, sclk);
+    sd_spi->setFrequency(250000);
+    sd_spi->setMode(0);
 }
 
 uint8_t sd_get_last_init_error() {
