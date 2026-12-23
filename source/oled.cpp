@@ -28,7 +28,7 @@ OLED128x64::OLED128x64(MicroBitI2C& i2c, uint8_t address) : _i2c(i2c), _addr(add
 
 void OLED128x64::sendCmd(uint8_t cmd) {
     uint8_t data[2] = {0x00, cmd};
-    _i2c.write(_addr, (char*)data, 2);
+    _i2c.write(_addr, data, 2);
 }
 
 void OLED128x64::init() {
@@ -53,7 +53,7 @@ void OLED128x64::show() {
     packet[0] = 0x40;
     for (int i = 0; i < 1024; i += 16) {
         memcpy(packet + 1, _buffer + i, 16);
-        _i2c.write(_addr, (char*)packet, 17);
+        _i2c.write(_addr, packet, 17);
     }
 }
 
